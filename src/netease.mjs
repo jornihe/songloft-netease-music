@@ -107,16 +107,69 @@ export function musicUrl(value) {
     ? https : '';
 }
 
-function trackList(items, limit) {
+function validId(id) {
+  return Number.isSafeInteger(id) && id > 0;
+}
+
+function artistCredits(items) {
+  return Array.isArray(items) ? items.flatMap(artist =>
+    typeof artist?.name === 'string' && artist.name.trim()
+      ? [{ name: artist.name, ...(validId(artist.id) ? { id: artist.id } : {}) }] : []) : [];
+}
+
+function trackList(items, limit, collection) {
   return items.slice(0, limit).flatMap(item => {
     if (!Number.isSafeInteger(item?.id) || item.id <= 0 || typeof item.name !== 'string' || !item.name.trim()) return [];
+    const artists = artistCredits(item.ar || item.artists);
+    const album = item.al || item.album || collection;
     return [{
-      id: item.id, title: item.name, artist: (item.ar || item.artists || []).map(artist => artist.name).filter(Boolean).join(' & '),
-      album: item.al?.name || item.album?.name || '', duration: Number(item.dt || item.duration || 0) / 1000,
-      cover: musicUrl(item.al?.picUrl || item.album?.picUrl),
+      id: item.id, title: item.name, artist: artists.map(artist => artist.name).join(' & '), artists,
+      album: album?.name || collection?.name || '',
+      albumId: validId(album?.id) ? album.id : collection?.id,
+      duration: Number(item.dt || item.duration || 0) / 1000,
+      cover: musicUrl(album?.picUrl || collection?.picUrl),
       vip: item.fee === 1,
     }];
   });
+}
+
+function albumCard(item) {
+  if (!validId(item?.id) || typeof item.name !== 'string' || !item.name.trim()) return undefined;
+  const artists = artistCredits(item.artists?.length ? item.artists : [item.artist]);
+  return { id: item.id, name: item.name, artists, cover: musicUrl(item.picUrl), count: Number(item.size) || 0 };
+}
+
+export async function searchAlbums(keyword, session) {
+  const { result } = await post('/api/cloudsearch/pc', { s: keyword, type: 10, limit: 24, offset: 0, total: true }, session);
+  if (!result || (result.albums != null && !Array.isArray(result.albums))) throw new NeteaseError('search_unavailable');
+  return (result.albums || []).map(albumCard).filter(Boolean);
+}
+
+export async function albumDetails(id, session) {
+  const { album, songs } = await post('/api/v1/album/' + id, {}, session);
+  const detail = albumCard(album);
+  if (detail?.id !== id || !Array.isArray(songs)) throw new NeteaseError('album_unavailable');
+  return { album: detail, songs: trackList(songs, songs.length, album) };
+}
+
+export async function artistDetails(id, session) {
+  const [{ artist, hotSongs }, discography] = await Promise.all([
+    post('/api/v1/artist/' + id, {}, session),
+    post('/api/artist/albums/' + id, { limit: 30, offset: 0, total: true }, session).catch(() => undefined),
+  ]);
+  if (artist?.id !== id || typeof artist.name !== 'string' || !Array.isArray(hotSongs)) {
+    throw new NeteaseError('artist_unavailable');
+  }
+  const albums = Array.isArray(discography?.hotAlbums) ? discography.hotAlbums.map(albumCard).filter(Boolean) : [];
+  return { artist: { id, name: artist.name, cover: musicUrl(artist.picUrl || artist.img1v1Url) },
+    songs: trackList(hotSongs, hotSongs.length), albums };
+}
+
+export async function trackDetails(id, session) {
+  const { songs } = await post('/api/v3/song/detail', { c: JSON.stringify([{ id }]) }, session);
+  const song = Array.isArray(songs) && trackList(songs, songs.length).find(track => track.id === id);
+  if (!song) throw new NeteaseError('track_unavailable');
+  return song;
 }
 
 export async function dailySongs(session) {
@@ -307,7 +360,7 @@ export async function accountPlaylists(session) {
         cover: musicUrl(list.coverImgUrl), kind: owned ? 'own' : 'favorites',
       });
     }
-    if (!page.more || !page.playlist.length || seen.size === total) return [...lists.values()];
+    if (!page.more || !page.playlist.length || seen.size === total) return { accountId: uid, playlists: [...lists.values()] };
     offset += page.playlist.length;
   }
 }

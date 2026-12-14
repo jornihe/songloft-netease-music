@@ -24,6 +24,7 @@
         <p id="voice-status">说「小爱同学，放歌」播放每日推荐，开启一天精彩。</p>
       </div>
       <div class="actions">
+        <button type="button" class="action" id="playlist-sync" disabled>歌单同步</button>
         <button type="button" class="action" id="cloud-login" disabled>扫码登录</button>
         <button type="button" class="action section-action" id="cloud-refresh" disabled>更新网易云</button>
       </div>
@@ -31,10 +32,14 @@
 
     <section class="search-library" id="search-library" aria-labelledby="search-heading">
       <div class="search-heading-row">
-        <h2 id="search-heading">网易云搜歌</h2>
+        <h2 id="search-heading">网易云搜索</h2>
         <button type="button" class="action search-toggle" id="search-toggle" aria-controls="search-popover" aria-expanded="false" hidden>展开结果</button>
       </div>
       <form id="cloud-search" class="search-form">
+        <select id="search-kind" aria-label="搜索类型">
+          <option value="song">单曲</option>
+          <option value="album">专辑</option>
+        </select>
         <input type="search" id="search-keyword" placeholder="输入歌名或歌手" aria-label="歌名或歌手" maxlength="100" required>
         <button type="submit" class="action play section-action" id="search-button" disabled>搜索</button>
       </form>
@@ -53,7 +58,10 @@
           <button type="button" class="source" role="tab" id="tab-favorites" aria-controls="own-songs" aria-selected="false" tabindex="-1" data-source="favorites">收藏的歌单</button>
           <button type="button" class="source" role="tab" id="tab-radio" aria-controls="radio-panel" aria-selected="false" tabindex="-1" data-source="radio">私人漫游</button>
         </div>
-        <button type="button" class="action play section-action" id="play-list" disabled><span class="play-mark" aria-hidden="true"></span>在音箱播放</button>
+        <div class="actions library-actions">
+          <button type="button" class="action play section-action" id="play-list-local" disabled><span class="play-mark" aria-hidden="true"></span>本地播放歌单</button>
+          <button type="button" class="action section-action" id="play-list" disabled>在音箱播放</button>
+        </div>
       </div>
       <p id="feedback" role="status" hidden></p>
 
@@ -102,6 +110,40 @@
     <canvas id="login-code" role="img" aria-label="网易云登录二维码" hidden></canvas>
     <p id="login-status" role="status">正在生成二维码…</p>
     <button type="button" class="action" id="new-code" hidden>重新生成二维码</button>
+  </dialog>
+  <dialog class="wide-dialog" id="sync-dialog" aria-labelledby="sync-heading">
+    <header class="dialog-heading">
+      <div><h2 id="sync-heading">歌单同步</h2><p>选择要同步到 SongLoft 的歌单，也可以设置同步后的名称。</p></div>
+      <form method="dialog"><button type="submit" class="action dismiss" aria-label="关闭同步设置">×</button></form>
+    </header>
+    <form id="sync-form">
+      <label class="sync-mode" for="sync-mode">同步范围
+        <select id="sync-mode" disabled>
+          <option value="all">全部歌单</option>
+          <option value="selected">仅同步勾选的歌单</option>
+          <option value="off">暂停同步</option>
+        </select>
+      </label>
+      <div id="sync-playlists" class="sync-playlists"></div>
+      <p id="sync-status" class="list-info" role="status"></p>
+      <button type="submit" class="action play" id="sync-save" disabled>保存并同步</button>
+    </form>
+  </dialog>
+  <dialog class="wide-dialog" id="catalog-dialog" aria-labelledby="catalog-heading">
+    <header class="dialog-heading">
+      <div>
+        <button type="button" class="action" id="catalog-back" hidden>返回</button>
+        <h2 id="catalog-heading">网易云音乐</h2>
+        <p id="catalog-meta"></p>
+      </div>
+      <form method="dialog"><button type="submit" class="action dismiss" aria-label="关闭详情">×</button></form>
+    </header>
+    <button type="button" class="action play" id="album-play" hidden>播放整张专辑</button>
+    <p id="catalog-status" class="list-info" role="status"></p>
+    <h3 id="catalog-albums-heading" hidden>专辑</h3>
+    <ul id="catalog-albums" class="search-results" aria-labelledby="catalog-albums-heading"></ul>
+    <h3 id="catalog-tracks-heading" hidden>歌曲</h3>
+    <ul id="catalog-tracks" class="search-results" aria-labelledby="catalog-tracks-heading"></ul>
   </dialog>
 </body>
 </html>

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { audioUrls, accountPlaylists, personalRadio, playlistTracks, readSessionCookies, searchArtistPortrait, searchSongs, verifiedAudio } from '../src/netease.mjs';
+import { albumDetails, artistDetails, audioUrls, accountPlaylists, personalRadio, playlistTracks, readSessionCookies,
+  searchAlbums, searchArtistPortrait, searchSongs, trackDetails, verifiedAudio } from '../src/netease.mjs';
 import { voiceSongMatches } from '../src/voice-search.mjs';
 import { applePortraitUrl, searchApplePortrait } from '../src/apple-portrait.mjs';
 import { artistCreditKey, primaryCredit, recordingMatches, recordingSamples } from '../src/artist-identity.mjs';
@@ -32,14 +33,38 @@ test('search uses the logged-in session and normalizes song metadata', async t =
     assert.equal(url, 'https://interfacepc.music.163.com/eapi/cloudsearch/pc');
     assert.match(options.headers.Cookie, /(?:^|; )MUSIC_U=authorized(?:; |$)/);
     return Response.json({ code: 200, result: { songs: [
-      { id: 12, name: '南风', ar: [{ name: '陈升' }], al: { name: '夏' }, dt: 367000, fee: 1 },
+      { id: 12, name: '南风', ar: [{ id: 50, name: '陈升' }], al: { id: 99, name: '夏' }, dt: 367000, fee: 1 },
       { id: 0, name: '无效歌曲' },
     ] } });
   });
   const songs = await searchSongs('南风 陈升', { deviceId: 'test', cookies: { MUSIC_U: 'authorized' } });
   assert.deepEqual(songs, [
-    { id: 12, title: '南风', artist: '陈升', album: '夏', duration: 367, cover: '', vip: true },
+    { id: 12, title: '南风', artist: '陈升', artists: [{ id: 50, name: '陈升' }], album: '夏', albumId: 99,
+      duration: 367, cover: '', vip: true },
   ]);
+});
+
+test('album and artist details retain catalog IDs, each performer and the original album track order', async t => {
+  const album = { id: 99, name: '夏', artists: [{ id: 50, name: '陈升' }], size: 2 };
+  const songs = [{ id: 42, name: '开场', ar: [{ id: 50, name: '陈升' }, { id: 51, name: '客串' }] },
+    { id: 12, name: '南风', al: { id: 99, name: '夏' } }];
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url.endsWith('/cloudsearch/pc')) return Response.json({ code: 200, result: { albums: [album] } });
+    if (url.endsWith('/album/99')) return Response.json({ code: 200, album, songs });
+    if (url.endsWith('/artist/50')) return Response.json({ code: 200, artist: album.artists[0], hotSongs: songs });
+    if (url.endsWith('/albums/50')) return Response.json({ code: 200, hotAlbums: [album] });
+    if (url.endsWith('/song/detail')) return Response.json({ code: 200, songs });
+    throw new Error(url);
+  });
+  const session = { deviceId: 'test', cookies: { MUSIC_U: 'authorized' } };
+  const [result] = await searchAlbums('夏', session);
+  assert.equal(result.id, 99);
+  const detail = await albumDetails(result.id, session);
+  assert.deepEqual(detail.songs.map(song => [song.id, song.albumId]), [[42, 99], [12, 99]]);
+  assert.deepEqual(detail.songs[0].artists.map(credit => credit.id), [50, 51]);
+  const artist = await artistDetails(detail.songs[0].artists[0].id, session);
+  assert.deepEqual(artist.albums.map(item => item.id), [99]);
+  assert.equal((await trackDetails(12, session)).albumId, 99);
 });
 
 const publicSession = { deviceId: 'test', cookies: {} };
@@ -356,7 +381,9 @@ test('account playlists distinguish created lists from subscriptions and preserv
     throw new Error(url);
   });
   const session = { deviceId: 'test', cookies: { MUSIC_U: 'authorized' } };
-  assert.deepEqual((await accountPlaylists(session)).map(list => [list.id, list.kind]), [[15, 'own'], [16, 'favorites'], [17, 'favorites']]);
+  const library = await accountPlaylists(session);
+  assert.equal(library.accountId, 42);
+  assert.deepEqual(library.playlists.map(list => [list.id, list.kind]), [[15, 'own'], [16, 'favorites'], [17, 'favorites']]);
   assert.deepEqual((await playlistTracks(15, session)).map(song => song.id), [2, 1]);
   const tracks = await personalRadio(session);
   assert.deepEqual(tracks.map(song => [song.title, song.artist, song.duration]), [['漫游', '音乐人', 180]]);
